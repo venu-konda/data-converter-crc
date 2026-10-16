@@ -137,7 +137,7 @@ th{color:#94a3b8;font-weight:600}
 <h2>CRC</h2>
 <div class="grid">
 <div>
-<label>CRC Algorithm <span class="muted small">(default CRC-8/SMBUS (ITU-T); 104 in catalog, grouped by width)</span></label>
+<label>CRC Algorithm <span class="muted small">(104 in catalog, grouped by width)</span></label>
 <select id="crcType" onchange="crcUpdate()"></select>
 <div id="crcParams" class="muted small" style="margin-top:8px"></div>
 </div>
@@ -487,10 +487,12 @@ const CRC_LIST=[
 const CRC_CATALOG={};CRC_LIST.forEach(p=>CRC_CATALOG[p.name]=p);
 (function(){
  const sel=$('crcType');
+ const DEFAULT=CRC_LIST.find(p=>p.name.startsWith('CRC-8/SMBUS')).name;
+ const d=document.createElement('option');d.value=DEFAULT;d.textContent='Default • '+DEFAULT;sel.appendChild(d);
  const groups=[['CRC-3 … CRC-7',p=>p.w<8],['CRC-8',p=>p.w===8],['CRC-10 … CRC-15',p=>p.w>8&&p.w<16],['CRC-16',p=>p.w===16],['CRC-17 … CRC-24',p=>p.w>16&&p.w<=24],['CRC-30 … CRC-32',p=>p.w>24]];
  for(const [label,f] of groups){const g=document.createElement('optgroup');g.label=label;CRC_LIST.filter(f).forEach(p=>{const o=document.createElement('option');o.value=p.name;o.textContent=p.name;g.appendChild(o)});sel.appendChild(g)}
  const o=document.createElement('option');o.value='custom';o.textContent='Custom…';sel.appendChild(o);
- sel.value=CRC_LIST.find(p=>p.name.startsWith('CRC-8/SMBUS')).name; /* default: CRC-8 SMBus / ITU-T (poly 0x07); any other catalog entry or Custom… can be selected */
+ sel.value=DEFAULT; /* the dropdown shows "Default • CRC-8/SMBUS (ITU-T)" until the user picks another algorithm */
 })();
 
 function crcCalc(a,p){
