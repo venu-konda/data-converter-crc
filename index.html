@@ -16,9 +16,12 @@ h1{margin-bottom:5px} h2{margin-top:0}.muted{color:#94a3b8}.small{font-size:13px
 label{display:block;font-weight:700;margin-bottom:7px}
 textarea,select,input[type=text]{width:100%;box-sizing:border-box;background:#020617;color:#e5e7eb;border:1px solid #334155;border-radius:9px;padding:11px;font:14px monospace}
 textarea{min-height:110px;resize:vertical}
+optgroup{color:#94a3b8;font-style:normal}
 .out{background:#020617;border:1px solid #334155;border-radius:9px;padding:11px;min-height:48px;white-space:pre-wrap;word-break:break-all;font:14px monospace;cursor:pointer}
 .out:hover{border-color:#38bdf8}
 .out:empty::after{content:"—";color:#475569}
+.dump{white-space:pre;overflow-x:auto;word-break:normal}
+.code{white-space:pre;overflow:auto;max-height:440px;word-break:normal;font-size:13px}
 button{border:0;border-radius:8px;padding:10px 15px;margin:10px 7px 0 0;font-weight:bold;cursor:pointer;background:#38bdf8;color:#082f49}
 .secondary{background:#475569;color:white}
 .check{display:flex;gap:8px;align-items:center;margin-top:15px;font-weight:600}.check input{width:18px;height:18px}
@@ -34,7 +37,7 @@ th{color:#94a3b8;font-weight:600}
 <body>
 <div class="wrap">
 <h1>Universal Data Converter &amp; CRC Tool</h1>
-<p class="muted">Hex • Decimal • Octal • Binary • Base64 • ASCII/UTF-8 • Integers &amp; Floats • Checksums • CRC (catalog + custom, verify &amp; append)</p>
+<p class="muted">Hex • Decimal • Octal • Binary • Base64 • ASCII/UTF-8 • Hex dump • Integers &amp; Floats • Checksums • MD5/SHA • CRC (104-algorithm catalog + custom, verify, append, identify, C code)</p>
 
 <div class="card">
 <div class="row">
@@ -57,6 +60,7 @@ th{color:#94a3b8;font-weight:600}
 <button onclick="convert()">Convert</button>
 <button class="secondary" onclick="clearAll()">Clear</button>
 <button class="secondary" onclick="document.getElementById('file').click()">Load file…</button>
+<button class="secondary" onclick="downloadBytes()">Download .bin</button>
 <input type="file" id="file" hidden onchange="loadFile(this)">
 </div>
 </div>
@@ -76,7 +80,15 @@ th{color:#94a3b8;font-weight:600}
 <div><label>ASCII / UTF-8 <span class="muted small">(control bytes shown as \xNN)</span></label><div id="text" class="out"></div></div>
 <div><label>Reversed byte order (Hex)</label><div id="rev" class="out"></div></div>
 <div><label>Bit-reversed bytes (Hex)</label><div id="bitrev" class="out"></div></div>
+<div><label>Inverted bytes, bitwise NOT (Hex)</label><div id="inv" class="out"></div></div>
+<div><label>Byte-swapped 16-bit words (Hex) <span class="muted small">(odd trailing byte kept)</span></label><div id="swap16" class="out"></div></div>
+<div><label>Byte-swapped 32-bit words (Hex) <span class="muted small">(partial trailing word kept)</span></label><div id="swap32" class="out"></div></div>
 </div>
+</div>
+
+<div class="card">
+<h2>Hex Dump <span class="muted small">(offset • 16 bytes per row • ASCII)</span></h2>
+<div id="dump" class="out dump"></div>
 </div>
 
 <div class="card">
@@ -104,8 +116,20 @@ th{color:#94a3b8;font-weight:600}
 <div><label>Two's-complement checksum</label><div id="sum8n" class="out"></div></div>
 <div><label>XOR-8 (LRC / BCC)</label><div id="xor8" class="out"></div></div>
 <div><label>Sum-16 (mod 65536)</label><div id="sum16" class="out"></div></div>
+<div><label>Sum-32 (mod 2^32)</label><div id="sum32" class="out"></div></div>
+<div><label>Internet checksum (RFC 1071, one's complement)</label><div id="inet" class="out"></div></div>
 <div><label>Fletcher-16</label><div id="fl16" class="out"></div></div>
 <div><label>Adler-32</label><div id="adler" class="out"></div></div>
+</div>
+</div>
+
+<div class="card">
+<h2>Hashes <span class="muted small">(over the whole input)</span></h2>
+<div class="grid">
+<div><label>MD5</label><div id="md5" class="out"></div></div>
+<div><label>SHA-1</label><div id="sha1" class="out"></div></div>
+<div><label>SHA-256</label><div id="sha256" class="out"></div></div>
+<div><label>SHA-512</label><div id="sha512" class="out"></div></div>
 </div>
 </div>
 
@@ -113,7 +137,7 @@ th{color:#94a3b8;font-weight:600}
 <h2>CRC</h2>
 <div class="grid">
 <div>
-<label>CRC Algorithm</label>
+<label>CRC Algorithm <span class="muted small">(104 in catalog, grouped by width)</span></label>
 <select id="crcType" onchange="crcUpdate()"></select>
 <div id="crcParams" class="muted small" style="margin-top:8px"></div>
 </div>
@@ -128,7 +152,7 @@ th{color:#94a3b8;font-weight:600}
 </div>
 
 <div id="custom" class="grid3" style="display:none;margin-top:10px">
-<div><label>Width (8–32)</label><input type="text" id="cw" value="16" oninput="crcUpdate()"></div>
+<div><label>Width (1–32)</label><input type="text" id="cw" value="16" oninput="crcUpdate()"></div>
 <div><label>Polynomial (hex)</label><input type="text" id="cp" value="1021" oninput="crcUpdate()"></div>
 <div><label>Init (hex)</label><input type="text" id="ci" value="FFFF" oninput="crcUpdate()"></div>
 <div><label>XOR out (hex)</label><input type="text" id="cx" value="0" oninput="crcUpdate()"></div>
@@ -136,14 +160,30 @@ th{color:#94a3b8;font-weight:600}
 <div><label class="check" style="margin-top:0"><input type="checkbox" id="crout" onchange="crcUpdate()"> Reflect output</label></div>
 </div>
 
-<p class="muted small">CRC is calculated over the decoded input bytes. In verify mode the last <i>width/8</i> bytes are treated as the received CRC and compared against the CRC of the remaining payload. The input itself is never modified; the "Data + CRC" boxes are separate outputs you can copy.</p>
+<div class="grid" style="margin-top:10px">
+<div><label>Range: first byte <span class="muted small">(0-based offset of the first byte covered by the CRC)</span></label><input type="text" id="rs" value="0" oninput="crcUpdate()"></div>
+<div><label>Range: end byte <span class="muted small">(exclusive; blank = end of data, or the byte before the CRC in verify mode)</span></label><input type="text" id="re" value="" placeholder="end" oninput="crcUpdate()"></div>
+</div>
+
+<p class="muted small">The CRC is calculated over the decoded input bytes inside the range. In verify mode the <i>ceil(width/8)</i> bytes right after the range are treated as the received CRC and compared against the CRC of the range; anything after them is ignored. The input itself is never modified; the "Data + CRC" boxes append the CRC to the whole input.</p>
 <div class="grid">
 <div><label>CRC Result</label><div id="crc" class="out"></div></div>
 <div><label>Verification</label><div id="crcver" class="out"></div></div>
 <div><label>Data + CRC (Hex, selected byte order)</label><div id="crcapp" class="out"></div></div>
 <div><label>Data + CRC (Base64)</label><div id="crcappb64" class="out"></div></div>
 </div>
-<button class="secondary" onclick="selfTest()">Run CRC self-test (check value "123456789")</button>
+<button class="secondary" onclick="downloadFrame()">Download Data + CRC (.bin)</button>
+<button class="secondary" onclick="identify()">Identify: which catalog CRCs match the appended CRC?</button>
+<div style="margin-top:12px"><label>Matching algorithms <span class="muted small">(uses the range above; tries both byte orders)</span></label><div id="ident" class="out"></div></div>
+
+<div style="margin-top:16px">
+<label class="inline">C code for the selected CRC
+<select id="cmode" style="width:auto;padding:4px 8px" onchange="crcUpdate()"><option value="table">Table-driven (fast, 256-entry table)</option><option value="bitwise">Bitwise (small, no table)</option></select>
+<span class="muted small">(click to copy)</span></label>
+<div id="ccode" class="out code"></div>
+</div>
+
+<button class="secondary" onclick="selfTest()">Run self-test (CRC catalog, checksums, hashes)</button>
 <div id="selftest" class="small" style="margin-top:10px"></div>
 </div>
 </div>
@@ -153,8 +193,10 @@ th{color:#94a3b8;font-weight:600}
 let bytes=[];
 const $=id=>document.getElementById(id);
 const set=(id,s)=>{$(id).textContent=s};
-const hx=(v,w)=>'0x'+v.toString(16).padStart(w,'0').toUpperCase();
+const hx=(v,w)=>'0x'+(v>>>0).toString(16).padStart(w,'0').toUpperCase();
 const hex2=v=>v.toString(16).padStart(2,'0').toUpperCase();
+const hexd=w=>Math.ceil(w/4);
+const lhex=a=>a.map(x=>x.toString(16).padStart(2,'0')).join('');
 
 /* ---------- parsers ---------- */
 function hexParse(s){
@@ -199,6 +241,68 @@ function toText(a){
 }
 const reflect=(v,n)=>{let r=0;for(let i=0;i<n;i++)if(v&(1<<i))r|=1<<(n-1-i);return r>>>0};
 
+/* ---------- views ---------- */
+const DUMP_LIMIT=65536;
+function hexDump(a){
+ const rows=[],n=Math.min(a.length,DUMP_LIMIT);
+ for(let o=0;o<n;o+=16){
+  const ch=a.slice(o,o+16),h=ch.map(hex2);
+  const asc=ch.map(x=>(x>=32&&x<127)?String.fromCharCode(x):'.').join('');
+  rows.push(o.toString(16).padStart(8,'0').toUpperCase()+'  '+h.slice(0,8).join(' ').padEnd(23)+'  '+h.slice(8).join(' ').padEnd(23)+'  |'+asc+'|');
+ }
+ if(a.length>DUMP_LIMIT)rows.push(`… ${a.length-DUMP_LIMIT} more byte(s) not shown`);
+ return rows.join('\n');
+}
+function swapWords(a,k){
+ const out=[];
+ for(let i=0;i<a.length;i+=k){const g=a.slice(i,i+k);out.push(...(g.length===k?g.reverse():g))}
+ return out;
+}
+function checksums(a){
+ let sum=0,x=0,f1=0,f2=0,a1=1,a2=0,inet=0;
+ for(const b of a){sum+=b;x^=b;f1=(f1+b)%255;f2=(f2+f1)%255;a1=(a1+b)%65521;a2=(a2+a1)%65521}
+ for(let i=0;i<a.length;i+=2)inet+=(a[i]<<8)|(i+1<a.length?a[i+1]:0);
+ while(inet>>>16)inet=(inet&0xFFFF)+(inet>>>16);
+ return{sum8:sum&255,sum8n:(256-(sum&255))&255,xor8:x,sum16:sum&65535,sum32:sum%4294967296,fl16:(f2<<8)|f1,adler:((a2<<16)|a1)>>>0,inet:(~inet)&0xFFFF};
+}
+
+/* ---------- MD5 (RFC 1321) ---------- */
+const MD5_K=Array.from({length:64},(_,i)=>Math.floor(Math.abs(Math.sin(i+1))*4294967296)>>>0);
+const MD5_S=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+function md5(a){
+ const n=a.length,L=(Math.floor((n+8)/64)+1)*64,m=new Uint8Array(L);m.set(a);m[n]=0x80;
+ const dv=new DataView(m.buffer);dv.setUint32(L-8,(n*8)>>>0,true);dv.setUint32(L-4,Math.floor(n/536870912),true);
+ let a0=0x67452301,b0=0xefcdab89,c0=0x98badcfe,d0=0x10325476;
+ const M=new Uint32Array(16);
+ for(let off=0;off<L;off+=64){
+  for(let i=0;i<16;i++)M[i]=dv.getUint32(off+i*4,true);
+  let A=a0,B=b0,C=c0,D=d0;
+  for(let i=0;i<64;i++){
+   let F,g;
+   if(i<16){F=(B&C)|(~B&D);g=i}
+   else if(i<32){F=(D&B)|(~D&C);g=(5*i+1)&15}
+   else if(i<48){F=B^C^D;g=(3*i+5)&15}
+   else{F=C^(B|~D);g=(7*i)&15}
+   F=(F+A+MD5_K[i]+M[g])>>>0;
+   A=D;D=C;C=B;B=(B+((F<<MD5_S[i])|(F>>>(32-MD5_S[i]))))>>>0;
+  }
+  a0=(a0+A)>>>0;b0=(b0+B)>>>0;c0=(c0+C)>>>0;d0=(d0+D)>>>0;
+ }
+ const o=new Uint8Array(16),ov=new DataView(o.buffer);
+ ov.setUint32(0,a0,true);ov.setUint32(4,b0,true);ov.setUint32(8,c0,true);ov.setUint32(12,d0,true);
+ return lhex([...o]);
+}
+let hashSeq=0;
+const digestHex=(name,a)=>crypto.subtle.digest(name,new Uint8Array(a)).then(b=>lhex([...new Uint8Array(b)]));
+function updateHashes(){
+ const ids=[['sha1','SHA-1'],['sha256','SHA-256'],['sha512','SHA-512']];
+ if(!bytes.length){set('md5','');ids.forEach(([id])=>set(id,''));window.__hashPromise=Promise.resolve();return}
+ set('md5',md5(bytes));
+ if(!(window.crypto&&crypto.subtle)){ids.forEach(([id])=>set(id,'SHA needs a secure context (https:// or a local file)'));window.__hashPromise=Promise.resolve();return}
+ const seq=++hashSeq;ids.forEach(([id])=>set(id,'computing…'));
+ window.__hashPromise=Promise.all(ids.map(([id,name])=>digestHex(name,bytes).then(h=>{if(seq===hashSeq)set(id,h)})));
+}
+
 /* ---------- main ---------- */
 function convert(){
  const st=$('status');
@@ -217,7 +321,7 @@ function convert(){
 
 function render(){
  const n=bytes.length;
- if(!n){document.querySelectorAll('.out').forEach(x=>x.textContent='');$('numtbl').innerHTML='';crcUpdate();return}
+ if(!n){document.querySelectorAll('.out').forEach(x=>x.textContent='');$('numtbl').innerHTML='';updateHashes();crcUpdate();return}
  set('hex',bytes.map(hex2).join(' '));
  set('hexc',bytes.map(hex2).join(''));
  set('hexarr','{ '+bytes.map(x=>'0x'+hex2(x)).join(', ')+' }');
@@ -228,6 +332,10 @@ function render(){
  set('text',toText(bytes));
  set('rev',[...bytes].reverse().map(hex2).join(' '));
  set('bitrev',bytes.map(x=>hex2(reflect(x,8))).join(' '));
+ set('inv',bytes.map(x=>hex2((~x)&255)).join(' '));
+ set('swap16',swapWords(bytes,2).map(hex2).join(' '));
+ set('swap32',swapWords(bytes,4).map(hex2).join(' '));
+ set('dump',hexDump(bytes));
  set('u8',bytes.join(', '));
  set('s8',bytes.map(x=>x<128?x:x-256).join(', '));
  set('len',`${n} byte(s) / ${n*8} bit(s)`);
@@ -255,49 +363,145 @@ function render(){
  set('w32',w32.join(' ')+(n%4?`\n(${n%4} trailing byte(s) ignored)`:''));
 
  /* checksums */
- const sum=bytes.reduce((a,b)=>a+b,0);
- set('sum8',`${hx(sum&255,2)}  (${sum&255})`);
- set('sum8n',`${hx((256-(sum&255))&255,2)}  (${(256-(sum&255))&255})`);
- set('xor8',`${hx(bytes.reduce((a,b)=>a^b,0),2)}  (${bytes.reduce((a,b)=>a^b,0)})`);
- set('sum16',`${hx(sum&65535,4)}  (${sum&65535})`);
- let f1=0,f2=0;for(const b of bytes){f1=(f1+b)%255;f2=(f2+f1)%255}
- set('fl16',`${hx((f2<<8)|f1,4)}  (${(f2<<8)|f1})`);
- let a1=1,a2=0;for(const b of bytes){a1=(a1+b)%65521;a2=(a2+a1)%65521}
- const ad=((a2<<16)|a1)>>>0;set('adler',`${hx(ad,8)}  (${ad})`);
+ const cs=checksums(bytes);
+ set('sum8',`${hx(cs.sum8,2)}  (${cs.sum8})`);
+ set('sum8n',`${hx(cs.sum8n,2)}  (${cs.sum8n})`);
+ set('xor8',`${hx(cs.xor8,2)}  (${cs.xor8})`);
+ set('sum16',`${hx(cs.sum16,4)}  (${cs.sum16})`);
+ set('sum32',`${hx(cs.sum32,8)}  (${cs.sum32})`);
+ set('inet',`${hx(cs.inet,4)}  (${cs.inet})`);
+ set('fl16',`${hx(cs.fl16,4)}  (${cs.fl16})`);
+ set('adler',`${hx(cs.adler,8)}  (${cs.adler})`);
+ updateHashes();
  crcUpdate();
 }
 
 /* ---------- CRC engine ---------- */
-const CRC_CATALOG={
- 'CRC-8 (SMBus, poly 0x07)':{w:8,poly:0x07,init:0,refin:false,refout:false,xorout:0,check:0xF4},
- 'CRC-8/MAXIM (1-Wire)':{w:8,poly:0x31,init:0,refin:true,refout:true,xorout:0,check:0xA1},
- 'CRC-8/SAE-J1850':{w:8,poly:0x1D,init:0xFF,refin:false,refout:false,xorout:0xFF,check:0x4B},
- 'CRC-16/CCITT-FALSE (CCSDS)':{w:16,poly:0x1021,init:0xFFFF,refin:false,refout:false,xorout:0,check:0x29B1},
- 'CRC-16/XMODEM':{w:16,poly:0x1021,init:0,refin:false,refout:false,xorout:0,check:0x31C3},
- 'CRC-16/KERMIT':{w:16,poly:0x1021,init:0,refin:true,refout:true,xorout:0,check:0x2189},
- 'CRC-16/X-25 (IBM-SDLC)':{w:16,poly:0x1021,init:0xFFFF,refin:true,refout:true,xorout:0xFFFF,check:0x906E},
- 'CRC-16/ARC (IBM)':{w:16,poly:0x8005,init:0,refin:true,refout:true,xorout:0,check:0xBB3D},
- 'CRC-16/MODBUS':{w:16,poly:0x8005,init:0xFFFF,refin:true,refout:true,xorout:0,check:0x4B37},
- 'CRC-16/USB':{w:16,poly:0x8005,init:0xFFFF,refin:true,refout:true,xorout:0xFFFF,check:0xB4C8},
- 'CRC-16/DNP':{w:16,poly:0x3D65,init:0,refin:true,refout:true,xorout:0xFFFF,check:0xEA82},
- 'CRC-32 (ISO-HDLC, zlib)':{w:32,poly:0x04C11DB7,init:0xFFFFFFFF,refin:true,refout:true,xorout:0xFFFFFFFF,check:0xCBF43926},
- 'CRC-32C (Castagnoli)':{w:32,poly:0x1EDC6F41,init:0xFFFFFFFF,refin:true,refout:true,xorout:0xFFFFFFFF,check:0xE3069283},
- 'CRC-32/BZIP2':{w:32,poly:0x04C11DB7,init:0xFFFFFFFF,refin:false,refout:false,xorout:0xFFFFFFFF,check:0xFC891918},
- 'CRC-32/MPEG-2 (STM32 HW default)':{w:32,poly:0x04C11DB7,init:0xFFFFFFFF,refin:false,refout:false,xorout:0,check:0x0376E6E7},
- 'CRC-32/JAMCRC':{w:32,poly:0x04C11DB7,init:0xFFFFFFFF,refin:true,refout:true,xorout:0,check:0x340BC6D9},
- 'CRC-32/POSIX (cksum)':{w:32,poly:0x04C11DB7,init:0,refin:false,refout:false,xorout:0xFFFFFFFF,check:0x765E7680},
-};
-(function(){const sel=$('crcType');for(const k of Object.keys(CRC_CATALOG)){const o=document.createElement('option');o.value=k;o.textContent=k;sel.appendChild(o)}
- const o=document.createElement('option');o.value='custom';o.textContent='Custom…';sel.appendChild(o)})();
+/* Catalog parameters follow the Rocksoft model (width, poly, init, refin, refout, xorout); check = CRC of "123456789". */
+const CRC_LIST=[
+{name:"CRC-3/GSM",w:3,poly:0x3,init:0x0,refin:false,refout:false,xorout:0x7,check:0x4},
+{name:"CRC-3/ROHC",w:3,poly:0x3,init:0x7,refin:true,refout:true,xorout:0x0,check:0x6},
+{name:"CRC-4/G-704 (ITU)",w:4,poly:0x3,init:0x0,refin:true,refout:true,xorout:0x0,check:0x7},
+{name:"CRC-4/INTERLAKEN",w:4,poly:0x3,init:0xF,refin:false,refout:false,xorout:0xF,check:0xB},
+{name:"CRC-5/EPC-C1G2",w:5,poly:0x9,init:0x9,refin:false,refout:false,xorout:0x0,check:0x0},
+{name:"CRC-5/G-704 (ITU)",w:5,poly:0x15,init:0x0,refin:true,refout:true,xorout:0x0,check:0x7},
+{name:"CRC-5/USB",w:5,poly:0x5,init:0x1F,refin:true,refout:true,xorout:0x1F,check:0x19},
+{name:"CRC-6/CDMA2000-A",w:6,poly:0x27,init:0x3F,refin:false,refout:false,xorout:0x0,check:0xD},
+{name:"CRC-6/CDMA2000-B",w:6,poly:0x7,init:0x3F,refin:false,refout:false,xorout:0x0,check:0x3B},
+{name:"CRC-6/DARC",w:6,poly:0x19,init:0x0,refin:true,refout:true,xorout:0x0,check:0x26},
+{name:"CRC-6/G-704 (ITU)",w:6,poly:0x3,init:0x0,refin:true,refout:true,xorout:0x0,check:0x6},
+{name:"CRC-6/GSM",w:6,poly:0x2F,init:0x0,refin:false,refout:false,xorout:0x3F,check:0x13},
+{name:"CRC-7/MMC (SD)",w:7,poly:0x9,init:0x0,refin:false,refout:false,xorout:0x0,check:0x75},
+{name:"CRC-7/ROHC",w:7,poly:0x4F,init:0x7F,refin:true,refout:true,xorout:0x0,check:0x53},
+{name:"CRC-7/UMTS",w:7,poly:0x45,init:0x0,refin:false,refout:false,xorout:0x0,check:0x61},
+{name:"CRC-8/SMBUS",w:8,poly:0x7,init:0x0,refin:false,refout:false,xorout:0x0,check:0xF4},
+{name:"CRC-8/ITU (I-432-1)",w:8,poly:0x7,init:0x0,refin:false,refout:false,xorout:0x55,check:0xA1},
+{name:"CRC-8/ROHC",w:8,poly:0x7,init:0xFF,refin:true,refout:true,xorout:0x0,check:0xD0},
+{name:"CRC-8/MAXIM-DOW (1-Wire)",w:8,poly:0x31,init:0x0,refin:true,refout:true,xorout:0x0,check:0xA1},
+{name:"CRC-8/SAE-J1850",w:8,poly:0x1D,init:0xFF,refin:false,refout:false,xorout:0xFF,check:0x4B},
+{name:"CRC-8/AUTOSAR",w:8,poly:0x2F,init:0xFF,refin:false,refout:false,xorout:0xFF,check:0xDF},
+{name:"CRC-8/BLUETOOTH",w:8,poly:0xA7,init:0x0,refin:true,refout:true,xorout:0x0,check:0x26},
+{name:"CRC-8/CDMA2000",w:8,poly:0x9B,init:0xFF,refin:false,refout:false,xorout:0x0,check:0xDA},
+{name:"CRC-8/DARC",w:8,poly:0x39,init:0x0,refin:true,refout:true,xorout:0x0,check:0x15},
+{name:"CRC-8/DVB-S2",w:8,poly:0xD5,init:0x0,refin:false,refout:false,xorout:0x0,check:0xBC},
+{name:"CRC-8/TECH-3250 (EBU, AES)",w:8,poly:0x1D,init:0xFF,refin:true,refout:true,xorout:0x0,check:0x97},
+{name:"CRC-8/GSM-A",w:8,poly:0x1D,init:0x0,refin:false,refout:false,xorout:0x0,check:0x37},
+{name:"CRC-8/GSM-B",w:8,poly:0x49,init:0x0,refin:false,refout:false,xorout:0xFF,check:0x94},
+{name:"CRC-8/HITAG",w:8,poly:0x1D,init:0xFF,refin:false,refout:false,xorout:0x0,check:0xB4},
+{name:"CRC-8/I-CODE",w:8,poly:0x1D,init:0xFD,refin:false,refout:false,xorout:0x0,check:0x7E},
+{name:"CRC-8/LTE",w:8,poly:0x9B,init:0x0,refin:false,refout:false,xorout:0x0,check:0xEA},
+{name:"CRC-8/MIFARE-MAD",w:8,poly:0x1D,init:0xC7,refin:false,refout:false,xorout:0x0,check:0x99},
+{name:"CRC-8/NRSC-5",w:8,poly:0x31,init:0xFF,refin:false,refout:false,xorout:0x0,check:0xF7},
+{name:"CRC-8/OPENSAFETY",w:8,poly:0x2F,init:0x0,refin:false,refout:false,xorout:0x0,check:0x3E},
+{name:"CRC-8/WCDMA",w:8,poly:0x9B,init:0x0,refin:true,refout:true,xorout:0x0,check:0x25},
+{name:"CRC-10/ATM (I-610)",w:10,poly:0x233,init:0x0,refin:false,refout:false,xorout:0x0,check:0x199},
+{name:"CRC-10/CDMA2000",w:10,poly:0x3D9,init:0x3FF,refin:false,refout:false,xorout:0x0,check:0x233},
+{name:"CRC-10/GSM",w:10,poly:0x175,init:0x0,refin:false,refout:false,xorout:0x3FF,check:0x12A},
+{name:"CRC-11/FLEXRAY",w:11,poly:0x385,init:0x1A,refin:false,refout:false,xorout:0x0,check:0x5A3},
+{name:"CRC-11/UMTS",w:11,poly:0x307,init:0x0,refin:false,refout:false,xorout:0x0,check:0x61},
+{name:"CRC-12/CDMA2000",w:12,poly:0xF13,init:0xFFF,refin:false,refout:false,xorout:0x0,check:0xD4D},
+{name:"CRC-12/DECT",w:12,poly:0x80F,init:0x0,refin:false,refout:false,xorout:0x0,check:0xF5B},
+{name:"CRC-12/GSM",w:12,poly:0xD31,init:0x0,refin:false,refout:false,xorout:0xFFF,check:0xB34},
+{name:"CRC-12/UMTS (3GPP)",w:12,poly:0x80F,init:0x0,refin:false,refout:true,xorout:0x0,check:0xDAF},
+{name:"CRC-13/BBC",w:13,poly:0x1CF5,init:0x0,refin:false,refout:false,xorout:0x0,check:0x4FA},
+{name:"CRC-14/DARC",w:14,poly:0x805,init:0x0,refin:true,refout:true,xorout:0x0,check:0x82D},
+{name:"CRC-14/GSM",w:14,poly:0x202D,init:0x0,refin:false,refout:false,xorout:0x3FFF,check:0x30AE},
+{name:"CRC-15/CAN",w:15,poly:0x4599,init:0x0,refin:false,refout:false,xorout:0x0,check:0x59E},
+{name:"CRC-15/MPT1327",w:15,poly:0x6815,init:0x0,refin:false,refout:false,xorout:0x1,check:0x2566},
+{name:"CRC-16/CCITT-FALSE (IBM-3740, AUTOSAR, CCSDS)",w:16,poly:0x1021,init:0xFFFF,refin:false,refout:false,xorout:0x0,check:0x29B1},
+{name:"CRC-16/XMODEM (ZMODEM, ACORN, LTE)",w:16,poly:0x1021,init:0x0,refin:false,refout:false,xorout:0x0,check:0x31C3},
+{name:"CRC-16/KERMIT (CCITT-TRUE)",w:16,poly:0x1021,init:0x0,refin:true,refout:true,xorout:0x0,check:0x2189},
+{name:"CRC-16/X-25 (IBM-SDLC, ISO-HDLC)",w:16,poly:0x1021,init:0xFFFF,refin:true,refout:true,xorout:0xFFFF,check:0x906E},
+{name:"CRC-16/ARC (IBM, LHA)",w:16,poly:0x8005,init:0x0,refin:true,refout:true,xorout:0x0,check:0xBB3D},
+{name:"CRC-16/MODBUS",w:16,poly:0x8005,init:0xFFFF,refin:true,refout:true,xorout:0x0,check:0x4B37},
+{name:"CRC-16/USB",w:16,poly:0x8005,init:0xFFFF,refin:true,refout:true,xorout:0xFFFF,check:0xB4C8},
+{name:"CRC-16/DNP",w:16,poly:0x3D65,init:0x0,refin:true,refout:true,xorout:0xFFFF,check:0xEA82},
+{name:"CRC-16/GENIBUS (DARC, EPC, I-CODE)",w:16,poly:0x1021,init:0xFFFF,refin:false,refout:false,xorout:0xFFFF,check:0xD64E},
+{name:"CRC-16/SPI-FUJITSU (AUG-CCITT)",w:16,poly:0x1021,init:0x1D0F,refin:false,refout:false,xorout:0x0,check:0xE5CC},
+{name:"CRC-16/UMTS (BUYPASS, VERIFONE)",w:16,poly:0x8005,init:0x0,refin:false,refout:false,xorout:0x0,check:0xFEE8},
+{name:"CRC-16/CDMA2000",w:16,poly:0xC867,init:0xFFFF,refin:false,refout:false,xorout:0x0,check:0x4C06},
+{name:"CRC-16/T10-DIF",w:16,poly:0x8BB7,init:0x0,refin:false,refout:false,xorout:0x0,check:0xD0DB},
+{name:"CRC-16/EN-13757",w:16,poly:0x3D65,init:0x0,refin:false,refout:false,xorout:0xFFFF,check:0xC2B7},
+{name:"CRC-16/MCRF4XX",w:16,poly:0x1021,init:0xFFFF,refin:true,refout:true,xorout:0x0,check:0x6F91},
+{name:"CRC-16/MAXIM-DOW",w:16,poly:0x8005,init:0x0,refin:true,refout:true,xorout:0xFFFF,check:0x44C2},
+{name:"CRC-16/DECT-X",w:16,poly:0x589,init:0x0,refin:false,refout:false,xorout:0x0,check:0x7F},
+{name:"CRC-16/DECT-R",w:16,poly:0x589,init:0x0,refin:false,refout:false,xorout:0x1,check:0x7E},
+{name:"CRC-16/TELEDISK",w:16,poly:0xA097,init:0x0,refin:false,refout:false,xorout:0x0,check:0xFB3},
+{name:"CRC-16/RIELLO",w:16,poly:0x1021,init:0xB2AA,refin:true,refout:true,xorout:0x0,check:0x63D0},
+{name:"CRC-16/TMS37157",w:16,poly:0x1021,init:0x89EC,refin:true,refout:true,xorout:0x0,check:0x26B1},
+{name:"CRC-16/OPENSAFETY-A",w:16,poly:0x5935,init:0x0,refin:false,refout:false,xorout:0x0,check:0x5D38},
+{name:"CRC-16/OPENSAFETY-B",w:16,poly:0x755B,init:0x0,refin:false,refout:false,xorout:0x0,check:0x20FE},
+{name:"CRC-16/PROFIBUS (IEC-61158-2)",w:16,poly:0x1DCF,init:0xFFFF,refin:false,refout:false,xorout:0xFFFF,check:0xA819},
+{name:"CRC-16/LJ1200",w:16,poly:0x6F63,init:0x0,refin:false,refout:false,xorout:0x0,check:0xBDF4},
+{name:"CRC-16/NRSC-5",w:16,poly:0x80B,init:0xFFFF,refin:true,refout:true,xorout:0x0,check:0xA066},
+{name:"CRC-16/M17",w:16,poly:0x5935,init:0xFFFF,refin:false,refout:false,xorout:0x0,check:0x772B},
+{name:"CRC-16/CMS",w:16,poly:0x8005,init:0xFFFF,refin:false,refout:false,xorout:0x0,check:0xAEE7},
+{name:"CRC-16/DDS-110",w:16,poly:0x8005,init:0x800D,refin:false,refout:false,xorout:0x0,check:0x9ECF},
+{name:"CRC-16/GSM",w:16,poly:0x1021,init:0x0,refin:false,refout:false,xorout:0xFFFF,check:0xCE3C},
+{name:"CRC-16/ISO-IEC-14443-3-A (CRC-A)",w:16,poly:0x1021,init:0xC6C6,refin:true,refout:true,xorout:0x0,check:0xBF05},
+{name:"CRC-17/CAN-FD",w:17,poly:0x1685B,init:0x0,refin:false,refout:false,xorout:0x0,check:0x4F03},
+{name:"CRC-21/CAN-FD",w:21,poly:0x102899,init:0x0,refin:false,refout:false,xorout:0x0,check:0xED841},
+{name:"CRC-24/OPENPGP",w:24,poly:0x864CFB,init:0xB704CE,refin:false,refout:false,xorout:0x0,check:0x21CF02},
+{name:"CRC-24/BLE",w:24,poly:0x65B,init:0x555555,refin:true,refout:true,xorout:0x0,check:0xC25A56},
+{name:"CRC-24/FLEXRAY-A",w:24,poly:0x5D6DCB,init:0xFEDCBA,refin:false,refout:false,xorout:0x0,check:0x7979BD},
+{name:"CRC-24/FLEXRAY-B",w:24,poly:0x5D6DCB,init:0xABCDEF,refin:false,refout:false,xorout:0x0,check:0x1F23B8},
+{name:"CRC-24/INTERLAKEN",w:24,poly:0x328B63,init:0xFFFFFF,refin:false,refout:false,xorout:0xFFFFFF,check:0xB4F3E6},
+{name:"CRC-24/LTE-A",w:24,poly:0x864CFB,init:0x0,refin:false,refout:false,xorout:0x0,check:0xCDE703},
+{name:"CRC-24/LTE-B",w:24,poly:0x800063,init:0x0,refin:false,refout:false,xorout:0x0,check:0x23EF52},
+{name:"CRC-24/OS-9",w:24,poly:0x800063,init:0xFFFFFF,refin:false,refout:false,xorout:0xFFFFFF,check:0x200FA5},
+{name:"CRC-30/CDMA",w:30,poly:0x2030B9C7,init:0x3FFFFFFF,refin:false,refout:false,xorout:0x3FFFFFFF,check:0x4C34ABF},
+{name:"CRC-31/PHILIPS",w:31,poly:0x4C11DB7,init:0x7FFFFFFF,refin:false,refout:false,xorout:0x7FFFFFFF,check:0xCE9E46C},
+{name:"CRC-32/ISO-HDLC (zlib, Ethernet, PNG)",w:32,poly:0x4C11DB7,init:0xFFFFFFFF,refin:true,refout:true,xorout:0xFFFFFFFF,check:0xCBF43926},
+{name:"CRC-32C (Castagnoli, iSCSI)",w:32,poly:0x1EDC6F41,init:0xFFFFFFFF,refin:true,refout:true,xorout:0xFFFFFFFF,check:0xE3069283},
+{name:"CRC-32/BZIP2",w:32,poly:0x4C11DB7,init:0xFFFFFFFF,refin:false,refout:false,xorout:0xFFFFFFFF,check:0xFC891918},
+{name:"CRC-32/MPEG-2 (STM32 HW default)",w:32,poly:0x4C11DB7,init:0xFFFFFFFF,refin:false,refout:false,xorout:0x0,check:0x376E6E7},
+{name:"CRC-32/JAMCRC",w:32,poly:0x4C11DB7,init:0xFFFFFFFF,refin:true,refout:true,xorout:0x0,check:0x340BC6D9},
+{name:"CRC-32/CKSUM (POSIX)",w:32,poly:0x4C11DB7,init:0x0,refin:false,refout:false,xorout:0xFFFFFFFF,check:0x765E7680},
+{name:"CRC-32/AUTOSAR",w:32,poly:0xF4ACFB13,init:0xFFFFFFFF,refin:true,refout:true,xorout:0xFFFFFFFF,check:0x1697D06A},
+{name:"CRC-32/CD-ROM-EDC",w:32,poly:0x8001801B,init:0x0,refin:true,refout:true,xorout:0x0,check:0x6EC2EDC4},
+{name:"CRC-32/XFER",w:32,poly:0xAF,init:0x0,refin:false,refout:false,xorout:0x0,check:0xBD0BE338},
+{name:"CRC-32/AIXM (CRC-32Q)",w:32,poly:0x814141AB,init:0x0,refin:false,refout:false,xorout:0x0,check:0x3010BF7F},
+{name:"CRC-32/BASE91-D (CRC-32D)",w:32,poly:0xA833982B,init:0xFFFFFFFF,refin:true,refout:true,xorout:0xFFFFFFFF,check:0x87315576},
+{name:"CRC-32/MEF",w:32,poly:0x741B8CD7,init:0xFFFFFFFF,refin:true,refout:true,xorout:0x0,check:0xD2C22F51}
+];
+const CRC_CATALOG={};CRC_LIST.forEach(p=>CRC_CATALOG[p.name]=p);
+(function(){
+ const sel=$('crcType');
+ const groups=[['CRC-3 … CRC-7',p=>p.w<8],['CRC-8',p=>p.w===8],['CRC-10 … CRC-15',p=>p.w>8&&p.w<16],['CRC-16',p=>p.w===16],['CRC-17 … CRC-24',p=>p.w>16&&p.w<=24],['CRC-30 … CRC-32',p=>p.w>24]];
+ for(const [label,f] of groups){const g=document.createElement('optgroup');g.label=label;CRC_LIST.filter(f).forEach(p=>{const o=document.createElement('option');o.value=p.name;o.textContent=p.name;g.appendChild(o)});sel.appendChild(g)}
+ const o=document.createElement('option');o.value='custom';o.textContent='Custom…';sel.appendChild(o);
+ sel.value=CRC_LIST.find(p=>p.name.startsWith('CRC-16/CCITT-FALSE')).name;
+})();
 
 function crcCalc(a,p){
- const w=p.w,mask=w===32?0xFFFFFFFF:(1<<w)-1,top=2**(w-1);
- let c=p.init>>>0;
- for(let b of a){
-  if(p.refin)b=reflect(b,8);
-  c=(c^(b<<(w-8)))>>>0;
-  for(let i=0;i<8;i++)c=((c&top)?((c<<1)^p.poly):(c<<1))&mask;
-  c>>>=0;
+ const w=p.w,mask=w===32?0xFFFFFFFF:(2**w-1),top=2**(w-1);
+ let c=(p.init&mask)>>>0;
+ for(const b of a){
+  for(let i=0;i<8;i++){
+   if((p.refin?(b>>i):(b>>(7-i)))&1)c^=top;
+   c=((c&top)?((c<<1)^p.poly):(c<<1))&mask;
+   c>>>=0;
+  }
  }
  if(p.refout)c=reflect(c,w);
  return ((c^p.xorout)&mask)>>>0;
@@ -307,55 +511,131 @@ function currentParams(){
  $('custom').style.display=t==='custom'?'grid':'none';
  if(t!=='custom')return CRC_CATALOG[t];
  const w=parseInt($('cw').value,10);
- if(!(w>=8&&w<=32&&w%8===0))throw Error('Custom width must be 8, 16, 24 or 32');
- const h=(id,name)=>{const s=$(id).value.trim().replace(/^0x/i,'');if(!/^[0-9a-f]{1,8}$/i.test(s))throw Error('Invalid hex in '+name);return parseInt(s,16)>>>0};
- return{w,poly:h('cp','polynomial'),init:h('ci','init'),refin:$('crin').checked,refout:$('crout').checked,xorout:h('cx','XOR out')};
+ if(!(w>=1&&w<=32))throw Error('Custom width must be between 1 and 32');
+ const mask=w===32?0xFFFFFFFF:(2**w-1);
+ const h=(id,name)=>{const s=$(id).value.trim().replace(/^0x/i,'');if(!/^[0-9a-f]{1,8}$/i.test(s))throw Error('Invalid hex in '+name);return (parseInt(s,16)&mask)>>>0};
+ return{name:'custom',w,poly:h('cp','polynomial'),init:h('ci','init'),refin:$('crin').checked,refout:$('crout').checked,xorout:h('cx','XOR out')};
 }
-const crcBytes=(c,w,le)=>{const a=[];for(let i=0;i<w/8;i++)a.push((c>>>(8*i))&255);return le?a:a.reverse()};
+const crcBytes=(c,w,le)=>{const a=[];for(let i=0;i<Math.ceil(w/8);i++)a.push((c>>>(8*i))&255);return le?a:a.reverse()};
+const beVal=t=>t.reduce((a,b)=>(a*256+b),0)>>>0;
+
+function crcRange(p,verify){
+ const n=bytes.length,nb=Math.ceil(p.w/8);
+ const rs=$('rs').value.trim()===''?0:parseInt($('rs').value,10);
+ if(!(Number.isInteger(rs)&&rs>=0&&rs<=n))throw Error(`Range start must be between 0 and ${n}`);
+ const reRaw=$('re').value.trim();
+ let re=reRaw===''?(verify?n-nb:n):parseInt(reRaw,10);
+ if(!(Number.isInteger(re)&&re>=rs&&re<=n))throw Error(`Range end must be between ${rs} and ${n}`);
+ return{rs,re,nb};
+}
 
 function crcUpdate(){
- ['crc','crcver','crcapp','crcappb64'].forEach(id=>set(id,''));
+ ['crc','crcver','crcapp','crcappb64','ccode'].forEach(id=>set(id,''));
+ $('crcver').className='out';
  let p;
  try{p=currentParams()}catch(e){set('crc',e.message);$('crcParams').textContent='';return}
- $('crcParams').textContent=`width=${p.w}  poly=${hx(p.poly,p.w/4)}  init=${hx(p.init,p.w/4)}  refin=${p.refin}  refout=${p.refout}  xorout=${hx(p.xorout,p.w/4)}`;
+ const d=hexd(p.w);
+ $('crcParams').textContent=`width=${p.w}  poly=${hx(p.poly,d)}  init=${hx(p.init,d)}  refin=${p.refin}  refout=${p.refout}  xorout=${hx(p.xorout,d)}`;
+ set('ccode',genC($('crcType').value==='custom'?'custom':p.name,p,$('cmode').value).code);
  if(!bytes.length)return;
- const le=$('crcEnd').value==='le',nb=p.w/8,d=p.w/4;
- if($('already').checked){
-  if(bytes.length<=nb){set('crcver',`Need more than ${nb} byte(s) to verify a ${p.w}-bit CRC.`);return}
-  const payload=bytes.slice(0,-nb),tail=bytes.slice(-nb);
+ const le=$('crcEnd').value==='le',n=bytes.length,verify=$('already').checked;
+ let r;try{r=crcRange(p,verify)}catch(e){set('crc',e.message);return}
+ const {rs,re,nb}=r,payload=bytes.slice(rs,re);
+ const rangeNote=(rs!==0||re!==(verify?n-nb:n))?`Range: bytes [${rs}, ${re}) = ${payload.length} byte(s)\n`:'';
+ if(verify){
+  const tail=bytes.slice(re,re+nb);
+  if(tail.length<nb){set('crc',rangeNote);set('crcver',`Need ${nb} CRC byte(s) after byte ${re}, but only ${tail.length} available.`);return}
   const calc=crcCalc(payload,p);
-  const rxBE=tail.reduce((a,b)=>(a*256+b),0)>>>0,rxLE=[...tail].reverse().reduce((a,b)=>(a*256+b),0)>>>0;
-  const rx=le?rxLE:rxBE;
-  set('crc',`Payload: ${payload.length} byte(s)\nCalculated: ${hx(calc,d)}  (${calc})\nReceived (${le?'LE':'BE'}): ${hx(rx,d)}  (${rx})`);
+  const rxBE=beVal(tail),rxLE=beVal([...tail].reverse()),rx=le?rxLE:rxBE;
+  set('crc',`${rangeNote}Payload: ${payload.length} byte(s)\nCalculated: ${hx(calc,d)}  (${calc})\nReceived (${le?'LE':'BE'}): ${hx(rx,d)}  (${rx})`);
   let msg;
   if(rx===calc)msg=`✔ CRC MATCH (${le?'little':'big'}-endian)`;
   else if((le?rxBE:rxLE)===calc)msg=`✔ CRC matches in the OTHER byte order (${le?'big':'little'}-endian). Change "CRC byte order".`;
   else msg=`✘ CRC MISMATCH\nexpected ${hx(calc,d)}, received ${hx(rxBE,d)} (BE) / ${hx(rxLE,d)} (LE)`;
+  if(re+nb<n)msg+=`\n(${n-re-nb} byte(s) after the CRC ignored)`;
   set('crcver',msg);$('crcver').className='out '+(msg.startsWith('✔')?'ok':'err');
   return;
  }
- $('crcver').className='out';
- const c=crcCalc(bytes,p),cb=crcBytes(c,p.w,le);
- set('crc',`HEX: ${hx(c,d)}\nDECIMAL: ${c}\nBINARY: ${c.toString(2).padStart(p.w,'0')}\nBYTES BE: ${crcBytes(c,p.w,false).map(hex2).join(' ')}\nBYTES LE: ${crcBytes(c,p.w,true).map(hex2).join(' ')}`);
+ const c=crcCalc(payload,p),cb=crcBytes(c,p.w,le);
+ set('crc',`${rangeNote}HEX: ${hx(c,d)}\nDECIMAL: ${c}\nBINARY: ${c.toString(2).padStart(p.w,'0')}\nBYTES BE: ${crcBytes(c,p.w,false).map(hex2).join(' ')}\nBYTES LE: ${crcBytes(c,p.w,true).map(hex2).join(' ')}`);
  set('crcver','(enable "CRC is already appended" to verify a received frame)');
  set('crcapp',bytes.concat(cb).map(hex2).join(' '));
  set('crcappb64',b64(bytes.concat(cb)));
 }
 
-function selfTest(){
- const data=textParse('123456789');let pass=0;const rows=[];
- for(const [k,p] of Object.entries(CRC_CATALOG)){
-  const c=crcCalc(data,p),ok=c===p.check;if(ok)pass++;
-  rows.push(`<tr><td>${k}</td><td>${hx(p.check,p.w/4)}</td><td>${hx(c,p.w/4)}</td><td class="${ok?'ok':'err'}">${ok?'PASS':'FAIL'}</td></tr>`);
+function identify(){
+ const n=bytes.length;
+ if(!n){set('ident','Enter a frame (data followed by its CRC) first.');return}
+ const hits=[];let tried=0;
+ for(const p of CRC_LIST){
+  let r;try{r=crcRange(p,true)}catch(e){continue}
+  const {rs,re,nb}=r;if(re+nb>n||re<rs)continue;
+  tried++;
+  const calc=crcCalc(bytes.slice(rs,re),p),tail=bytes.slice(re,re+nb);
+  const rxBE=beVal(tail),rxLE=beVal([...tail].reverse());
+  if(calc===rxBE)hits.push(`${p.name}  (${nb>1?'big-endian':'1 byte'})`);
+  if(nb>1&&calc===rxLE)hits.push(`${p.name}  (little-endian)`);
  }
- $('selftest').innerHTML=`<div class="${pass===rows.length?'ok':'err'}">${pass}/${rows.length} algorithms passed</div><table><thead><tr><th>Algorithm</th><th>Expected</th><th>Computed</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+ set('ident',hits.length?`${hits.length} match(es) out of ${tried} algorithm(s) tried:\n`+hits.join('\n'):`No match among ${tried} catalog algorithm(s). Check the range, or the CRC may use a custom polynomial.`);
+}
+
+/* ---------- C code generator ---------- */
+const cIdent=name=>name.toLowerCase().replace(/\(.*?\)/g,'').replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
+function genC(name,p,mode){
+ const w=p.w,T=w<=8?'uint8_t':w<=16?'uint16_t':'uint32_t',tw=w<=8?8:w<=16?16:32;
+ const D=hexd(w),H=v=>'0x'+(v>>>0).toString(16).toUpperCase().padStart(D,'0');
+ const mask=w===32?0xFFFFFFFF:(2**w-1),top=2**(w-1),needMask=w!==tw;
+ const fn=cIdent(name==='custom'?`crc${w}_custom`:name);
+ const check=crcCalc(textParse('123456789'),p);
+ let code=`/* ${name==='custom'?'Custom CRC-'+w:name}\n * width=${w}  poly=${H(p.poly)}  init=${H(p.init)}  refin=${p.refin}  refout=${p.refout}  xorout=${H(p.xorout)}\n * check: ${fn}("123456789") = ${H(check)}\n * Generated by Universal Data Converter & CRC Tool\n */\n#include <stdint.h>\n#include <stddef.h>\n\n`;
+ const tableDecl=t=>{let s=`static const ${T} ${fn}_table[256] = {\n`;for(let i=0;i<256;i+=8)s+='    '+t.slice(i,i+8).map(H).join(', ')+(i+8<256?',':'')+'\n';return s+'};\n\n'};
+ const reflFn=`static ${T} ${fn}_reflect(${T} v)\n{\n    ${T} r = 0;\n    for (int i = 0; i < ${w}; i++) {\n        if (v & ((${T})1 << i))\n            r |= (${T})1 << (${w} - 1 - i);\n    }\n    return r;\n}\n\n`;
+ const open=`${T} ${fn}(const uint8_t *data, size_t len)\n{\n`;
+ if(w>=8&&p.refin&&p.refout){
+  const rpoly=reflect(p.poly,w),rinit=reflect(p.init,w);
+  if(mode==='table'){
+   const t=[];for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=(c&1)?(((c>>>1)^rpoly)>>>0):(c>>>1);t.push(c)}
+   code+=tableDecl(t)+open+`    ${T} crc = ${H(rinit)};\n    while (len--) {\n        crc = ${fn}_table[(crc ^ *data++) & 0xFF] ^ (${T})(crc >> 8);\n    }\n    return crc ^ ${H(p.xorout)};\n}\n`;
+  }else{
+   code+=open+`    ${T} crc = ${H(rinit)};\n    while (len--) {\n        crc ^= *data++;\n        for (int i = 0; i < 8; i++) {\n            crc = (crc & 1) ? (${T})((crc >> 1) ^ ${H(rpoly)}) : (${T})(crc >> 1);\n        }\n    }\n    return crc ^ ${H(p.xorout)};\n}\n`;
+  }
+ }else if(w>=8&&!p.refin&&!p.refout){
+  if(mode==='table'){
+   const t=[];for(let i=0;i<256;i++){let c=(i<<(w-8))>>>0;for(let k=0;k<8;k++)c=(((c&top)?((c<<1)^p.poly):(c<<1))&mask)>>>0;t.push(c)}
+   const upd=w===8?`${fn}_table[crc ^ *data++]`:`(${T})((${fn}_table[((crc >> ${w-8}) ^ *data++) & 0xFF] ^ (${T})(crc << 8))${needMask?' & '+H(mask):''})`;
+   code+=tableDecl(t)+open+`    ${T} crc = ${H(p.init)};\n    while (len--) {\n        crc = ${upd};\n    }\n    return crc ^ ${H(p.xorout)};\n}\n`;
+  }else{
+   code+=open+`    ${T} crc = ${H(p.init)};\n    while (len--) {\n        crc ^= (${T})((${T})(*data++) << ${w-8});\n        for (int i = 0; i < 8; i++) {\n            crc = (crc & ${H(top)}) ? (${T})((crc << 1) ^ ${H(p.poly)}) : (${T})(crc << 1);\n        }\n${needMask?`        crc &= ${H(mask)};\n`:''}    }\n    return crc ^ ${H(p.xorout)};\n}\n`;
+  }
+ }else{
+  if(mode==='table')code+=`/* Note: the table-driven form is only generated for widths >= 8 with refin == refout;\n * this algorithm uses the bitwise form instead. */\n`;
+  if(p.refout)code+=reflFn;
+  const order=p.refin?'for (int i = 0; i < 8; i++)':'for (int i = 7; i >= 0; i--)';
+  code+=open+`    ${T} crc = ${H(p.init)};\n    while (len--) {\n        uint8_t b = *data++;\n        ${order} {\n            if ((b >> i) & 1)\n                crc ^= ${H(top)};\n            crc = (crc & ${H(top)}) ? (${T})(((crc << 1) ^ ${H(p.poly)}) & ${H(mask)}) : (${T})((crc << 1) & ${H(mask)});\n        }\n    }\n${p.refout?`    crc = ${fn}_reflect(crc);\n`:''}    return crc ^ ${H(p.xorout)};\n}\n`;
+ }
+ return{code,fn};
+}
+
+/* ---------- self-test ---------- */
+const SELFTEST={sum8:0xDD,sum8n:0x23,xor8:0x31,sum16:0x1DD,sum32:0x1DD,inet:0xF62A,fl16:0x1EDE,adler:0x91E01DE,md5:'25f9e794323b453885f5181f1b624d0b',sha1:'f7c3bc1d808e04732adf679965ccc34ca7ae3441',sha256:'15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225',sha512:'d9e6762dd1c8eaf6d61b3c6192fc408d4d6d5f1176d0c29169bc24e71c3f274ad27fcd5811b313d681f7e55ec02d73d499c95455b6b5bb503acf574fba8ffe85'};
+async function selfTest(){
+ const el=$('selftest');el.innerHTML='<div class="muted">Running…</div>';
+ const data=textParse('123456789');let pass=0,total=0;const rows=[];
+ const row=(k,exp,got,skip)=>{if(skip){rows.push(`<tr><td>${k}</td><td>${exp}</td><td>${got}</td><td class="warn">SKIPPED</td></tr>`);return}total++;const ok=String(exp)===String(got);if(ok)pass++;rows.push(`<tr><td>${k}</td><td>${exp}</td><td>${got}</td><td class="${ok?'ok':'err'}">${ok?'PASS':'FAIL'}</td></tr>`)};
+ for(const p of CRC_LIST)row(p.name,hx(p.check,hexd(p.w)),hx(crcCalc(data,p),hexd(p.w)));
+ const cs=checksums(data);
+ for(const [k,label,d] of [['sum8','Sum-8',2],['sum8n',"Two's-complement checksum",2],['xor8','XOR-8',2],['sum16','Sum-16',4],['sum32','Sum-32',8],['inet','Internet checksum',4],['fl16','Fletcher-16',4],['adler','Adler-32',8]])row(label,hx(SELFTEST[k],d),hx(cs[k],d));
+ row('MD5',SELFTEST.md5,md5(data));
+ const secure=!!(window.crypto&&crypto.subtle);
+ for(const [k,name] of [['sha1','SHA-1'],['sha256','SHA-256'],['sha512','SHA-512']])row(name,SELFTEST[k],secure?await digestHex(name,data):'(needs secure context)',!secure);
+ el.innerHTML=`<div class="${pass===total?'ok':'err'}">${pass}/${total} checks passed</div><table><thead><tr><th>Check</th><th>Expected</th><th>Computed</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 
 /* ---------- utilities ---------- */
 function clearAll(){
- bytes=[];document.querySelectorAll('.out').forEach(x=>{x.textContent='';x.className='out'});
- $('numtbl').innerHTML='';$('input').value='';$('already').checked=false;
- $('status').textContent='';$('selftest').innerHTML='';crcUpdate();
+ bytes=[];document.querySelectorAll('.out').forEach(x=>{x.textContent='';x.className=x.className.replace(/ (ok|err)/g,'')});
+ $('numtbl').innerHTML='';$('input').value='';$('already').checked=false;$('rs').value='0';$('re').value='';
+ $('status').textContent='';$('selftest').innerHTML='';updateHashes();crcUpdate();
 }
 function loadFile(inp){
  const f=inp.files[0];if(!f)return;
@@ -364,6 +644,15 @@ function loadFile(inp){
   $('type').value='hex';$('input').value=a.map(hex2).join(' ');convert();
   $('status').textContent=`Loaded ${f.name}: ${a.length} byte(s).`;inp.value='';
  });
+}
+function download(arr,name){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([new Uint8Array(arr)],{type:'application/octet-stream'}));a.download=name;a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function downloadBytes(){if(!bytes.length){$('status').textContent='Nothing to download.';$('status').className='warn';return}download(bytes,'data.bin')}
+function downloadFrame(){
+ const s=$('crcapp').textContent;if(!s||$('already').checked){$('status').textContent='Data + CRC is only available in append mode with some input.';$('status').className='warn';return}
+ download(hexParse(s),'data_with_crc.bin');
 }
 let toastT;
 document.addEventListener('click',e=>{

@@ -1,6 +1,6 @@
 # Universal Data Converter & CRC Tool
 
-A single-page, browser-only tool for converting byte data between formats and computing checksums and CRCs. No server, no build step, no dependencies. Everything runs locally in your browser, so no data ever leaves your machine.
+A single-page, browser-only tool for converting byte data between formats and computing checksums, hashes and CRCs. No server, no build step, no dependencies. Everything runs locally in your browser, so no data ever leaves your machine.
 
 **Live site:** https://venu-konda.github.io/data-converter-crc/
 
@@ -15,9 +15,11 @@ Paste data in any one of these formats and see it in all the others at once:
 - Binary
 - Base64 (standard and URL-safe)
 - ASCII / UTF-8 text (control bytes are shown as `\xNN`)
-- Reversed byte order and bit-reversed bytes
+- Reversed byte order, bit-reversed bytes and inverted (bitwise NOT) bytes
+- Byte-swapped 16-bit and 32-bit words (endianness swap of register data)
+- Hex dump view: offset, 16 bytes per row, ASCII column
 
-Click any output box to copy it to the clipboard.
+Click any output box to copy it to the clipboard. **Load file…** reads raw bytes from a file and **Download .bin** saves the current bytes.
 
 ### Numeric views
 - Data length in bytes and bits
@@ -28,30 +30,39 @@ Click any output box to copy it to the clipboard.
 ### Simple checksums
 - Sum-8 (mod 256) and two's-complement checksum
 - XOR-8 (LRC / BCC)
-- Sum-16 (mod 65536)
+- Sum-16 (mod 65536) and Sum-32 (mod 2^32)
+- Internet checksum (RFC 1071 one's-complement, as used by IP/UDP/TCP)
 - Fletcher-16
 - Adler-32
 
+### Hashes
+- MD5, SHA-1, SHA-256 and SHA-512 of the whole input (SHA via the browser's Web Crypto API, MD5 built in)
+
 ### CRC
-- Catalog of common algorithms: CRC-8 (SMBus, MAXIM, SAE-J1850), CRC-16 (CCITT-FALSE/CCSDS, XMODEM, KERMIT, X-25, ARC, MODBUS, USB, DNP), CRC-32 (ISO-HDLC/zlib, Castagnoli, BZIP2, MPEG-2, JAMCRC, POSIX)
-- Custom CRC: any width from 8 to 32 bits with your own polynomial, init, XOR-out, and reflect-in/out settings
+- Catalog of 104 algorithms with widths from 3 to 32 bits, grouped by width, including CRC-8 (SMBus, MAXIM, SAE-J1850, AUTOSAR, Bluetooth, …), CRC-15/CAN, CRC-16 (CCITT-FALSE/CCSDS, XMODEM, KERMIT, X-25, ARC, MODBUS, USB, DNP, GENIBUS, PROFIBUS, T10-DIF, …), CRC-17/21 CAN-FD, CRC-24 (OpenPGP, BLE, FlexRay, …) and CRC-32 (ISO-HDLC/zlib, Castagnoli, BZIP2, MPEG-2, JAMCRC, POSIX, AUTOSAR, …)
+- Custom CRC: any width from 1 to 32 bits with your own polynomial, init, XOR-out, and reflect-in/out settings
 - CRC result shown as hex, decimal, binary, and as bytes in both byte orders
-- **Append mode:** produces "Data + CRC" in hex and Base64, ready to send
-- **Verify mode:** tick "CRC is already appended to input" to check a received frame. The tool reports a match, a mismatch, or a match in the other byte order
-- Built-in self-test runs every catalog algorithm against the standard check value `"123456789"`
+- **Range:** compute the CRC over a sub-range of the input (for example, skip a start-of-frame byte or stop before a trailer)
+- **Append mode:** produces "Data + CRC" in hex and Base64, ready to send, plus **Download Data + CRC (.bin)**
+- **Verify mode:** tick "CRC is already appended to input" to check a received frame. The tool reports a match, a mismatch, or a match in the other byte order. Bytes after the CRC are ignored, so trailers are fine
+- **Identify:** given a frame with an unknown CRC appended, lists every catalog algorithm (and byte order) that reproduces it
+- **C code:** generates a ready-to-compile C function for the selected algorithm, either table-driven (256-entry lookup table) or bitwise (no table), with the parameters and check value in a comment
+- Built-in self-test checks every catalog algorithm against the standard check value for `"123456789"`, plus the checksums and hashes
 
 ## Usage
 
 1. Open the live site, or open `index.html` directly in any modern browser.
 2. Pick the input format, paste or type the data, or use **Load file…** to read raw bytes from a file.
 3. Results update as you type. Press `Ctrl+Enter` (or `Cmd+Enter`) to convert manually if auto-convert is off.
-4. Choose a CRC algorithm and the byte order you need for append or verify.
+4. Choose a CRC algorithm and the byte order you need for append or verify. Set the range if the CRC does not cover the whole input.
+5. For a frame whose CRC type you do not know, paste the whole frame and press **Identify**.
+6. Pick a C code style and click the code box to copy it into your firmware.
 
 Accepted separators for numeric input: space, comma, semicolon, colon, newline. Hex may also be one continuous string.
 
 ## Running locally or offline
 
-The whole tool is the single file `index.html`. Download it and double-click it, or keep a copy on a shared drive. It works with no network connection.
+The whole tool is the single file `index.html`. Download it and double-click it, or keep a copy on a shared drive. It works with no network connection. SHA hashes use the Web Crypto API, which browsers only enable on `https://`, `localhost` or a local file; everything else works anywhere.
 
 ## Updating the site
 
@@ -61,11 +72,11 @@ The site is served by GitHub Pages from the `main` branch of this repository. To
 
 GitHub Pages has no expiry date. The site stays online for as long as this repository exists, remains public, and the owning account is active. There is nothing to renew.
 
-GitHub applies soft usage limits to Pages sites (100 GB bandwidth per month, 1 GB site size), which a single 20 KB page will never approach.
+GitHub applies soft usage limits to Pages sites (100 GB bandwidth per month, 1 GB site size), which a single 45 KB page will never approach.
 
 ## Browser support
 
-Any current version of Chrome, Edge, Firefox, or Safari. The tool uses standard Web APIs only (`TextEncoder`, `DataView`, `BigInt`, Clipboard API).
+Any current version of Chrome, Edge, Firefox, or Safari. The tool uses standard Web APIs only (`TextEncoder`, `DataView`, `BigInt`, Clipboard API, Web Crypto).
 
 ## License
 
