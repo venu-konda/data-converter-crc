@@ -40,6 +40,7 @@ Click any output box to copy it to the clipboard. **Load file…** reads raw byt
 
 ### CRC
 - Catalog of 104 algorithms with widths from 3 to 32 bits, grouped by width, including CRC-8 (SMBus, MAXIM, SAE-J1850, AUTOSAR, Bluetooth, …), CRC-15/CAN, CRC-16 (CCITT-FALSE/CCSDS, XMODEM, KERMIT, X-25, ARC, MODBUS, USB, DNP, GENIBUS, PROFIBUS, T10-DIF, …), CRC-17/21 CAN-FD, CRC-24 (OpenPGP, BLE, FlexRay, …) and CRC-32 (ISO-HDLC/zlib, Castagnoli, BZIP2, MPEG-2, JAMCRC, POSIX, AUTOSAR, …)
+- Default algorithm is CRC-8/SMBUS (ITU-T, polynomial 0x07); any other catalog entry or Custom… can be chosen from the dropdown
 - Custom CRC: any width from 1 to 32 bits with your own polynomial, init, XOR-out, and reflect-in/out settings
 - CRC result shown as hex, decimal, binary, and as bytes in both byte orders
 - **Range:** compute the CRC over a sub-range of the input (for example, skip a start-of-frame byte or stop before a trailer)

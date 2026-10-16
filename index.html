@@ -137,7 +137,7 @@ th{color:#94a3b8;font-weight:600}
 <h2>CRC</h2>
 <div class="grid">
 <div>
-<label>CRC Algorithm <span class="muted small">(104 in catalog, grouped by width)</span></label>
+<label>CRC Algorithm <span class="muted small">(default CRC-8/SMBUS (ITU-T); 104 in catalog, grouped by width)</span></label>
 <select id="crcType" onchange="crcUpdate()"></select>
 <div id="crcParams" class="muted small" style="margin-top:8px"></div>
 </div>
@@ -152,9 +152,9 @@ th{color:#94a3b8;font-weight:600}
 </div>
 
 <div id="custom" class="grid3" style="display:none;margin-top:10px">
-<div><label>Width (1–32)</label><input type="text" id="cw" value="16" oninput="crcUpdate()"></div>
-<div><label>Polynomial (hex)</label><input type="text" id="cp" value="1021" oninput="crcUpdate()"></div>
-<div><label>Init (hex)</label><input type="text" id="ci" value="FFFF" oninput="crcUpdate()"></div>
+<div><label>Width (1–32)</label><input type="text" id="cw" value="8" oninput="crcUpdate()"></div>
+<div><label>Polynomial (hex)</label><input type="text" id="cp" value="07" oninput="crcUpdate()"></div>
+<div><label>Init (hex)</label><input type="text" id="ci" value="00" oninput="crcUpdate()"></div>
 <div><label>XOR out (hex)</label><input type="text" id="cx" value="0" oninput="crcUpdate()"></div>
 <div><label class="check" style="margin-top:0"><input type="checkbox" id="crin" onchange="crcUpdate()"> Reflect input</label></div>
 <div><label class="check" style="margin-top:0"><input type="checkbox" id="crout" onchange="crcUpdate()"> Reflect output</label></div>
@@ -394,7 +394,7 @@ const CRC_LIST=[
 {name:"CRC-7/MMC (SD)",w:7,poly:0x9,init:0x0,refin:false,refout:false,xorout:0x0,check:0x75},
 {name:"CRC-7/ROHC",w:7,poly:0x4F,init:0x7F,refin:true,refout:true,xorout:0x0,check:0x53},
 {name:"CRC-7/UMTS",w:7,poly:0x45,init:0x0,refin:false,refout:false,xorout:0x0,check:0x61},
-{name:"CRC-8/SMBUS",w:8,poly:0x7,init:0x0,refin:false,refout:false,xorout:0x0,check:0xF4},
+{name:"CRC-8/SMBUS (ITU-T)",w:8,poly:0x7,init:0x0,refin:false,refout:false,xorout:0x0,check:0xF4},
 {name:"CRC-8/ITU (I-432-1)",w:8,poly:0x7,init:0x0,refin:false,refout:false,xorout:0x55,check:0xA1},
 {name:"CRC-8/ROHC",w:8,poly:0x7,init:0xFF,refin:true,refout:true,xorout:0x0,check:0xD0},
 {name:"CRC-8/MAXIM-DOW (1-Wire)",w:8,poly:0x31,init:0x0,refin:true,refout:true,xorout:0x0,check:0xA1},
@@ -490,7 +490,7 @@ const CRC_CATALOG={};CRC_LIST.forEach(p=>CRC_CATALOG[p.name]=p);
  const groups=[['CRC-3 … CRC-7',p=>p.w<8],['CRC-8',p=>p.w===8],['CRC-10 … CRC-15',p=>p.w>8&&p.w<16],['CRC-16',p=>p.w===16],['CRC-17 … CRC-24',p=>p.w>16&&p.w<=24],['CRC-30 … CRC-32',p=>p.w>24]];
  for(const [label,f] of groups){const g=document.createElement('optgroup');g.label=label;CRC_LIST.filter(f).forEach(p=>{const o=document.createElement('option');o.value=p.name;o.textContent=p.name;g.appendChild(o)});sel.appendChild(g)}
  const o=document.createElement('option');o.value='custom';o.textContent='Custom…';sel.appendChild(o);
- sel.value=CRC_LIST.find(p=>p.name.startsWith('CRC-16/CCITT-FALSE')).name;
+ sel.value=CRC_LIST.find(p=>p.name.startsWith('CRC-8/SMBUS')).name; /* default: CRC-8 SMBus / ITU-T (poly 0x07); any other catalog entry or Custom… can be selected */
 })();
 
 function crcCalc(a,p){
