@@ -3,35 +3,58 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f172a">
 <title>Universal Data Converter & CRC Tool</title>
 <style>
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;color-scheme:dark}
 body{margin:0;background:#0f172a;color:#e5e7eb;font:15px system-ui,sans-serif}
-.wrap{max-width:1100px;width:94%;margin:30px auto}
-.card{background:#111827;border:1px solid #334155;border-radius:14px;padding:20px;margin:16px 0}
+.wrap{max-width:1100px;width:94%;margin:30px auto;min-width:0}
+.card{background:#111827;border:1px solid #334155;border-radius:14px;padding:20px;margin:16px 0;min-width:0}
 h1{margin-bottom:5px} h2{margin-top:0}.muted{color:#94a3b8}.small{font-size:13px}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
-.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.row{display:grid;grid-template-columns:1fr 260px;gap:14px}
-@media(max-width:750px){.grid,.grid3,.row{grid-template-columns:1fr}}
+/* minmax(0,1fr) + min-width:0: a column can never be forced wider than its track by long content */
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px}
+.grid>*,.grid3>*,.row>*{min-width:0}
 label{display:block;font-weight:700;margin-bottom:7px}
-textarea,select,input[type=text]{width:100%;box-sizing:border-box;background:#020617;color:#e5e7eb;border:1px solid #334155;border-radius:9px;padding:11px;font:14px monospace}
+textarea,select,input[type=text]{width:100%;max-width:100%;background:#020617;color:#e5e7eb;border:1px solid #334155;border-radius:9px;padding:11px;font:14px monospace}
 textarea{min-height:110px;resize:vertical}
 optgroup{color:#94a3b8;font-style:normal}
-.out{background:#020617;border:1px solid #334155;border-radius:9px;padding:11px;min-height:48px;white-space:pre-wrap;word-break:break-all;font:14px monospace;cursor:pointer}
+.out{background:#020617;border:1px solid #334155;border-radius:9px;padding:11px;min-height:48px;max-height:min(320px,45vh);max-width:100%;overflow:auto;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;font:14px monospace;cursor:pointer}
 .out:hover{border-color:#38bdf8}
 .out:empty::after{content:"—";color:#475569}
-.dump{white-space:pre;overflow-x:auto;word-break:normal}
-.code{white-space:pre;overflow:auto;max-height:440px;word-break:normal;font-size:13px}
-button{border:0;border-radius:8px;padding:10px 15px;margin:10px 7px 0 0;font-weight:bold;cursor:pointer;background:#38bdf8;color:#082f49}
+.out[data-full]{border-color:#0e7490}
+.dump{white-space:pre;word-break:normal;overflow-wrap:normal}
+.code{white-space:pre;max-height:440px;word-break:normal;overflow-wrap:normal;font-size:13px}
+button{border:0;border-radius:8px;padding:10px 15px;margin:0;font-weight:bold;cursor:pointer;background:#38bdf8;color:#082f49;touch-action:manipulation}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .secondary{background:#475569;color:white}
-.check{display:flex;gap:8px;align-items:center;margin-top:15px;font-weight:600}.check input{width:18px;height:18px}
+.check{display:flex;gap:8px;align-items:center;margin-top:15px;font-weight:600}.check input{width:18px;height:18px;flex:none}
 .inline{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
 .ok{color:#22c55e}.err{color:#ef4444}.warn{color:#f59e0b}
+.tscroll{overflow-x:auto;max-width:100%}
 table{width:100%;border-collapse:collapse;font:13px monospace}
 th,td{border-bottom:1px solid #334155;padding:7px 8px;text-align:left;vertical-align:top;word-break:break-all}
-th{color:#94a3b8;font-weight:600}
+th{color:#94a3b8;font-weight:600;word-break:normal;white-space:nowrap}
+td:first-child{word-break:normal}
 #toast{position:fixed;bottom:20px;right:20px;background:#22c55e;color:#052e16;padding:10px 14px;border-radius:8px;display:none;font-weight:bold;z-index:9}
 #status{margin-top:10px;min-height:1.2em;font-weight:600}
+@media(max-width:750px){
+ .grid,.grid3,.row{grid-template-columns:minmax(0,1fr)}
+ .wrap{width:auto;margin:12px}
+ .card{padding:14px;border-radius:10px;margin:12px 0}
+ h1{font-size:1.4em;margin:6px 0 4px} h2{font-size:1.15em}
+ textarea,select,input[type=text]{font-size:16px} /* 16px stops iOS from zooming the page on focus */
+ textarea{min-height:140px}
+ .out{font-size:13px;padding:9px;max-height:min(260px,40vh)}
+ button{min-height:44px;padding:10px 12px}
+ .actions button{flex:1 1 calc(50% - 8px)}
+ .check{margin-top:12px}
+ th,td{padding:6px 5px}
+ #toast{left:50%;right:auto;transform:translateX(-50%);bottom:16px}
+}
+@media(min-width:480px) and (max-width:750px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -57,10 +80,12 @@ th{color:#94a3b8;font-weight:600}
 <option value="text">ASCII / UTF-8</option>
 </select>
 <label class="check"><input type="checkbox" id="auto" checked> Auto-convert while typing</label>
+<div class="actions">
 <button onclick="convert()">Convert</button>
 <button class="secondary" onclick="clearAll()">Clear</button>
 <button class="secondary" onclick="document.getElementById('file').click()">Load file…</button>
 <button class="secondary" onclick="downloadBytes()">Download .bin</button>
+</div>
 <input type="file" id="file" hidden onchange="loadFile(this)">
 </div>
 </div>
@@ -68,7 +93,7 @@ th{color:#94a3b8;font-weight:600}
 </div>
 
 <div class="card">
-<h2>Conversions <span class="muted small">(click any box to copy)</span></h2>
+<h2>Conversions <span class="muted small">(click any box to copy — large inputs are shown truncated, but a click still copies the full value)</span></h2>
 <div class="grid">
 <div><label>Hex</label><div id="hex" class="out"></div></div>
 <div><label>Hex (continuous)</label><div id="hexc" class="out"></div></div>
@@ -99,10 +124,10 @@ th{color:#94a3b8;font-weight:600}
 <div><label>Signed 8-bit</label><div id="s8" class="out"></div></div>
 </div>
 <p class="muted small">Multi-byte values are interpreted from the first bytes of the data.</p>
-<table>
+<div class="tscroll"><table>
 <thead><tr><th>Type</th><th>Big-endian</th><th>Little-endian</th></tr></thead>
 <tbody id="numtbl"></tbody>
-</table>
+</table></div>
 <div class="grid" style="margin-top:14px">
 <div><label class="inline">All 16-bit words <select id="wordEnd" style="width:auto;padding:4px 8px" onchange="render()"><option value="be">Big-endian</option><option value="le">Little-endian</option></select></label><div id="w16" class="out"></div></div>
 <div><label>All 32-bit words (same byte order)</label><div id="w32" class="out"></div></div>
@@ -172,8 +197,10 @@ th{color:#94a3b8;font-weight:600}
 <div><label>Data + CRC (Hex, selected byte order)</label><div id="crcapp" class="out"></div></div>
 <div><label>Data + CRC (Base64)</label><div id="crcappb64" class="out"></div></div>
 </div>
+<div class="actions">
 <button class="secondary" onclick="downloadFrame()">Download Data + CRC (.bin)</button>
 <button class="secondary" onclick="identify()">Identify: which catalog CRCs match the appended CRC?</button>
+</div>
 <div style="margin-top:12px"><label>Matching algorithms <span class="muted small">(uses the range above; tries both byte orders)</span></label><div id="ident" class="out"></div></div>
 
 <div style="margin-top:16px">
@@ -183,7 +210,7 @@ th{color:#94a3b8;font-weight:600}
 <div id="ccode" class="out code"></div>
 </div>
 
-<button class="secondary" onclick="selfTest()">Run self-test (CRC catalog, checksums, hashes)</button>
+<div class="actions"><button class="secondary" onclick="selfTest()">Run self-test (CRC catalog, checksums, hashes)</button></div>
 <div id="selftest" class="small" style="margin-top:10px"></div>
 </div>
 </div>
@@ -242,17 +269,61 @@ function toText(a){
 const reflect=(v,n)=>{let r=0;for(let i=0;i<n;i++)if(v&(1<<i))r|=1<<(n-1-i);return r>>>0};
 
 /* ---------- views ---------- */
-const DUMP_LIMIT=65536;
 function hexDump(a){
- const rows=[],n=Math.min(a.length,DUMP_LIMIT);
+ const rows=[],n=a.length;
  for(let o=0;o<n;o+=16){
   const ch=a.slice(o,o+16),h=ch.map(hex2);
   const asc=ch.map(x=>(x>=32&&x<127)?String.fromCharCode(x):'.').join('');
   rows.push(o.toString(16).padStart(8,'0').toUpperCase()+'  '+h.slice(0,8).join(' ').padEnd(23)+'  '+h.slice(8).join(' ').padEnd(23)+'  |'+asc+'|');
  }
- if(a.length>DUMP_LIMIT)rows.push(`… ${a.length-DUMP_LIMIT} more byte(s) not shown`);
  return rows.join('\n');
 }
+function words(a,k,total){
+ const le=$('wordEnd').value==='le',dv=new DataView(new Uint8Array(a).buffer),o=[];
+ for(let i=0;i+k-1<a.length;i+=k)o.push(k===2?hx(dv.getUint16(i,le),4):hx(dv.getUint32(i,le),8));
+ const r=total%k;
+ return o.join(' ')+(r?`\n(${r} trailing byte(s) ignored)`:'');
+}
+
+/* ---------- output boxes ----------
+   Big inputs (a loaded .bin can be megabytes) are shown truncated so the page stays fast and
+   fits on a phone; clicking a truncated box copies the complete value, computed on demand. */
+const SHOW_LIMIT=3072;   /* bytes shown per box (multiple of 2, 3 and 4 so prefixes stay valid) */
+const DUMP_SHOW=8192;    /* bytes shown in the hex dump (512 rows) */
+let frame=[];            /* data + CRC in append mode */
+const utf8Head=(a,L)=>{let e=L;while(e>0&&(a[e]&0xC0)===0x80)e--;return a.slice(0,e)};
+const VIEWS={
+ hex:{f:a=>a.map(hex2).join(' ')},
+ hexc:{f:a=>a.map(hex2).join('')},
+ hexarr:{f:a=>'{ '+a.map(x=>'0x'+hex2(x)).join(', ')+' }',part:a=>'{ '+a.map(x=>'0x'+hex2(x)).join(', ')+','},
+ dec:{f:a=>a.join(', ')},
+ oct:{f:a=>a.map(x=>x.toString(8).padStart(3,'0')).join(' ')},
+ bin:{f:a=>a.map(x=>x.toString(2).padStart(8,'0')).join(' ')},
+ b64:{f:b64},
+ text:{f:toText,head:utf8Head},
+ rev:{f:a=>[...a].reverse().map(hex2).join(' '),head:(a,L)=>a.slice(a.length-L)},
+ bitrev:{f:a=>a.map(x=>hex2(reflect(x,8))).join(' ')},
+ inv:{f:a=>a.map(x=>hex2((~x)&255)).join(' ')},
+ swap16:{f:a=>swapWords(a,2).map(hex2).join(' ')},
+ swap32:{f:a=>swapWords(a,4).map(hex2).join(' ')},
+ u8:{f:a=>a.join(', ')},
+ s8:{f:a=>a.map(x=>x<128?x:x-256).join(', ')},
+ dump:{f:hexDump,limit:DUMP_SHOW},
+ w16:{f:a=>words(a,2,bytes.length)},
+ w32:{f:a=>words(a,4,bytes.length)},
+ crcapp:{src:()=>frame,f:a=>a.map(hex2).join(' ')},
+ crcappb64:{src:()=>frame,f:b64}
+};
+const viewSrc=id=>(VIEWS[id].src||(()=>bytes))();
+const fullText=id=>VIEWS[id].f(viewSrc(id));
+function show(id){
+ const v=VIEWS[id],a=viewSrc(id),L=v.limit||SHOW_LIMIT,el=$(id);
+ if(a.length<=L){el.textContent=v.f(a);el.removeAttribute('data-full');return}
+ const h=(v.head||((a,L)=>a.slice(0,L)))(a,L);
+ el.textContent=`[showing first ${h.length} of ${a.length} bytes — click to copy all ${a.length}]\n`+(v.part||v.f)(h);
+ el.dataset.full='1';
+}
+function clearOut(){document.querySelectorAll('.out').forEach(x=>{x.textContent='';x.removeAttribute('data-full');x.className=x.className.replace(/ (ok|err)/g,'')})}
 function swapWords(a,k){
  const out=[];
  for(let i=0;i<a.length;i+=k){const g=a.slice(i,i+k);out.push(...(g.length===k?g.reverse():g))}
@@ -304,40 +375,28 @@ function updateHashes(){
 }
 
 /* ---------- main ---------- */
+let fileBytes=null; /* a large loaded file is kept here instead of being written into the textarea */
+const PLACEHOLDER=$('input').placeholder;
 function convert(){
  const st=$('status');
  try{
   const s=$('input').value,t=$('type').value;
-  if(t==='hex')bytes=hexParse(s);
+  if(fileBytes&&!s.trim())bytes=fileBytes.slice();
+  else if(t==='hex')bytes=hexParse(s);
   else if(t==='decimal')bytes=numParse(s,10,'decimal');
   else if(t==='octal')bytes=numParse(s,8,'octal');
   else if(t==='binary')bytes=numParse(s,2,'binary');
   else if(t==='base64')bytes=b64Parse(s);
   else bytes=textParse(s);
   render();
-  st.textContent=bytes.length?`Converted ${bytes.length} byte(s).`:'';st.className='ok';
+  st.textContent=bytes.length?`Converted ${bytes.length} byte(s).`+(bytes.length>SHOW_LIMIT?` Large input: boxes show the first ${SHOW_LIMIT} bytes; click a box to copy its full value.`:''):'';st.className='ok';
  }catch(e){bytes=[];render();st.textContent=e.message;st.className='err'}
 }
 
 function render(){
  const n=bytes.length;
- if(!n){document.querySelectorAll('.out').forEach(x=>x.textContent='');$('numtbl').innerHTML='';updateHashes();crcUpdate();return}
- set('hex',bytes.map(hex2).join(' '));
- set('hexc',bytes.map(hex2).join(''));
- set('hexarr','{ '+bytes.map(x=>'0x'+hex2(x)).join(', ')+' }');
- set('dec',bytes.join(', '));
- set('oct',bytes.map(x=>x.toString(8).padStart(3,'0')).join(' '));
- set('bin',bytes.map(x=>x.toString(2).padStart(8,'0')).join(' '));
- set('b64',b64(bytes));
- set('text',toText(bytes));
- set('rev',[...bytes].reverse().map(hex2).join(' '));
- set('bitrev',bytes.map(x=>hex2(reflect(x,8))).join(' '));
- set('inv',bytes.map(x=>hex2((~x)&255)).join(' '));
- set('swap16',swapWords(bytes,2).map(hex2).join(' '));
- set('swap32',swapWords(bytes,4).map(hex2).join(' '));
- set('dump',hexDump(bytes));
- set('u8',bytes.join(', '));
- set('s8',bytes.map(x=>x<128?x:x-256).join(', '));
+ if(!n){clearOut();$('numtbl').innerHTML='';updateHashes();crcUpdate();return}
+ ['hex','hexc','hexarr','dec','oct','bin','b64','text','rev','bitrev','inv','swap16','swap32','dump','u8','s8','w16','w32'].forEach(show);
  set('len',`${n} byte(s) / ${n*8} bit(s)`);
 
  /* numeric table */
@@ -354,13 +413,6 @@ function render(){
  add('Float32 (IEEE 754)',4,le=>fmtF(dv.getFloat32(0,le)));
  add('Float64 (IEEE 754)',8,le=>fmtF(dv.getFloat64(0,le)));
  $('numtbl').innerHTML=rows.join('');
-
- /* word views */
- const le=$('wordEnd').value==='le',w16=[],w32=[];
- for(let i=0;i+1<n;i+=2){const v=dv.getUint16(i,le);w16.push(hx(v,4))}
- for(let i=0;i+3<n;i+=4){const v=dv.getUint32(i,le);w32.push(hx(v,8))}
- set('w16',w16.join(' ')+(n%2?`\n(${n%2} trailing byte ignored)`:''));
- set('w32',w32.join(' ')+(n%4?`\n(${n%4} trailing byte(s) ignored)`:''));
 
  /* checksums */
  const cs=checksums(bytes);
@@ -532,8 +584,8 @@ function crcRange(p,verify){
 }
 
 function crcUpdate(){
- ['crc','crcver','crcapp','crcappb64','ccode'].forEach(id=>set(id,''));
- $('crcver').className='out';
+ ['crc','crcver','crcapp','crcappb64','ccode'].forEach(id=>{set(id,'');$(id).removeAttribute('data-full')});
+ $('crcver').className='out';frame=[];
  let p;
  try{p=currentParams()}catch(e){set('crc',e.message);$('crcParams').textContent='';return}
  const d=hexd(p.w);
@@ -561,8 +613,7 @@ function crcUpdate(){
  const c=crcCalc(payload,p),cb=crcBytes(c,p.w,le);
  set('crc',`${rangeNote}HEX: ${hx(c,d)}\nDECIMAL: ${c}\nBINARY: ${c.toString(2).padStart(p.w,'0')}\nBYTES BE: ${crcBytes(c,p.w,false).map(hex2).join(' ')}\nBYTES LE: ${crcBytes(c,p.w,true).map(hex2).join(' ')}`);
  set('crcver','(enable "CRC is already appended" to verify a received frame)');
- set('crcapp',bytes.concat(cb).map(hex2).join(' '));
- set('crcappb64',b64(bytes.concat(cb)));
+ frame=bytes.concat(cb);show('crcapp');show('crcappb64');
 }
 
 function identify(){
@@ -630,22 +681,27 @@ async function selfTest(){
  row('MD5',SELFTEST.md5,md5(data));
  const secure=!!(window.crypto&&crypto.subtle);
  for(const [k,name] of [['sha1','SHA-1'],['sha256','SHA-256'],['sha512','SHA-512']])row(name,SELFTEST[k],secure?await digestHex(name,data):'(needs secure context)',!secure);
- el.innerHTML=`<div class="${pass===total?'ok':'err'}">${pass}/${total} checks passed</div><table><thead><tr><th>Check</th><th>Expected</th><th>Computed</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+ el.innerHTML=`<div class="${pass===total?'ok':'err'}">${pass}/${total} checks passed</div><div class="tscroll"><table><thead><tr><th>Check</th><th>Expected</th><th>Computed</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 
 /* ---------- utilities ---------- */
 function clearAll(){
- bytes=[];document.querySelectorAll('.out').forEach(x=>{x.textContent='';x.className=x.className.replace(/ (ok|err)/g,'')});
+ bytes=[];fileBytes=null;$('input').placeholder=PLACEHOLDER;clearOut();
  $('numtbl').innerHTML='';$('input').value='';$('already').checked=false;$('rs').value='0';$('re').value='';
  $('status').textContent='';$('selftest').innerHTML='';updateHashes();crcUpdate();
 }
+const FILE_INLINE=1048576; /* files up to 1 MiB are written into the textarea as hex; bigger ones stay in memory */
 function loadFile(inp){
  const f=inp.files[0];if(!f)return;
+ const st=$('status');st.textContent=`Reading ${f.name}…`;st.className='muted';
  f.arrayBuffer().then(buf=>{
   const a=[...new Uint8Array(buf)];
-  $('type').value='hex';$('input').value=a.map(hex2).join(' ');convert();
-  $('status').textContent=`Loaded ${f.name}: ${a.length} byte(s).`;inp.value='';
- });
+  $('type').value='hex';
+  if(a.length<=FILE_INLINE){fileBytes=null;$('input').placeholder=PLACEHOLDER;$('input').value=a.map(hex2).join(' ')}
+  else{fileBytes=a;$('input').value='';$('input').placeholder=`${f.name} (${a.length} bytes) is loaded. It is not shown here because it is large; typing here replaces it, Clear removes it.`}
+  convert();
+  if(bytes.length===a.length){st.textContent=`Loaded ${f.name}: ${a.length} byte(s).`+(a.length>SHOW_LIMIT?` Boxes show the first ${SHOW_LIMIT} bytes; click a box to copy its full value.`:'');st.className='ok'}
+ }).catch(e=>{st.textContent=`Could not read ${f.name}: ${e.message}`;st.className='err'}).finally(()=>{inp.value=''});
 }
 function download(arr,name){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([new Uint8Array(arr)],{type:'application/octet-stream'}));a.download=name;a.click();
@@ -653,14 +709,16 @@ function download(arr,name){
 }
 function downloadBytes(){if(!bytes.length){$('status').textContent='Nothing to download.';$('status').className='warn';return}download(bytes,'data.bin')}
 function downloadFrame(){
- const s=$('crcapp').textContent;if(!s||$('already').checked){$('status').textContent='Data + CRC is only available in append mode with some input.';$('status').className='warn';return}
- download(hexParse(s),'data_with_crc.bin');
+ if(!frame.length||$('already').checked){$('status').textContent='Data + CRC is only available in append mode with some input.';$('status').className='warn';return}
+ download(frame,'data_with_crc.bin');
 }
 let toastT;
 document.addEventListener('click',e=>{
  const el=e.target.closest('.out');if(!el||!el.textContent)return;
- navigator.clipboard.writeText(el.textContent).then(()=>{
-  const t=$('toast');t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',900);
+ const txt=el.dataset.full&&VIEWS[el.id]?fullText(el.id):el.textContent;
+ navigator.clipboard.writeText(txt).then(()=>{
+  const t=$('toast');t.textContent=el.dataset.full?`Copied all ${viewSrc(el.id).length} bytes`:'Copied';
+  t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',1200);
  }).catch(()=>{});
 });
 let debounce;

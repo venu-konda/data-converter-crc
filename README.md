@@ -21,6 +21,8 @@ Paste data in any one of these formats and see it in all the others at once:
 
 Click any output box to copy it to the clipboard. **Load file…** reads raw bytes from a file and **Download .bin** saves the current bytes.
 
+Large inputs (for example a flash or NVM image loaded with **Load file…**) are handled without slowing the page down: each output box shows the first 3072 bytes (the hex dump shows 512 rows) and says how many bytes there are in total; clicking the box still copies the complete value. Files larger than 1 MiB are kept in memory instead of being written into the input box as hex; the input box's placeholder says which file is loaded, typing replaces it and **Clear** removes it.
+
 ### Numeric views
 - Data length in bytes and bits
 - Unsigned and signed 8-bit values
@@ -77,7 +79,9 @@ GitHub applies soft usage limits to Pages sites (100 GB bandwidth per month, 1 G
 
 ## Browser support
 
-Any current version of Chrome, Edge, Firefox, or Safari. The tool uses standard Web APIs only (`TextEncoder`, `DataView`, `BigInt`, Clipboard API, Web Crypto).
+Any current version of Chrome, Edge, Firefox, or Safari, on desktop or mobile. The tool uses standard Web APIs only (`TextEncoder`, `DataView`, `BigInt`, Clipboard API, Web Crypto).
+
+The layout is responsive: on phones and narrow windows the sections stack into a single column, buttons stretch to full width, tables scroll sideways when needed, and inputs use a 16 px font so iOS does not zoom the page when a field is focused.
 
 ## License
 
